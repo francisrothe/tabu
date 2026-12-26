@@ -2,9 +2,27 @@
 
 const TEAMS = ['Gartenkriecher', 'Landschaftsmaler'];
 const RESULTS = {
-  ok: { symbol: '✓', label: 'Pluspunkt', points: 1 },
-  no: { symbol: '✕', label: 'Minuspunkt', points: -1 },
+  ok: { label: 'Pluspunkt', points: 1 },
+  no: { label: 'Minuspunkt', points: -1 },
 };
+// Raupe und Farbeimer
+const MASCOTS = [
+  `<g stroke="#c98a00" stroke-width="4" stroke-linecap="round" fill="none"><path d="M57 28 50 12M75 27l6-16"/></g>
+   <circle cx="50" cy="11" r="5" fill="#c98a00"/><circle cx="82" cy="10" r="5" fill="#c98a00"/>
+   <circle cx="16" cy="76" r="13" fill="#ffd84d"/><circle cx="33" cy="70" r="16" fill="#ffc800"/>
+   <circle cx="50" cy="72" r="18" fill="#ffd84d"/><circle cx="66" cy="49" r="27" fill="#ffc800"/>
+   <circle cx="57" cy="45" r="8" fill="#fff"/><circle cx="77" cy="45" r="8" fill="#fff"/>
+   <circle cx="59" cy="46" r="4" fill="#3c3c3c"/><circle cx="79" cy="46" r="4" fill="#3c3c3c"/>
+   <path d="M59 60q8 9 16 0" stroke="#3c3c3c" stroke-width="4" stroke-linecap="round" fill="none"/>`,
+  `<path d="M22 34a28 26 0 0 1 56 0" stroke="#8f9aa3" stroke-width="5" fill="none"/>
+   <path d="M16 34h68l-7 52q-1 7-8 7H31q-7 0-8-7z" fill="#5cc8fa"/>
+   <rect x="11" y="28" width="78" height="14" rx="7" fill="#1cb0f6"/>
+   <path d="M24 36h26v13a5 5 0 0 1-10 0v-3a3 3 0 0 0-6 0v14a5 5 0 0 1-10 0z" fill="#1cb0f6"/>
+   <circle cx="42" cy="60" r="8" fill="#fff"/><circle cx="62" cy="60" r="8" fill="#fff"/>
+   <circle cx="44" cy="61" r="4" fill="#3c3c3c"/><circle cx="64" cy="61" r="4" fill="#3c3c3c"/>
+   <path d="M44 75q8 9 16 0" stroke="#3c3c3c" stroke-width="4" stroke-linecap="round" fill="none"/>`,
+];
+const ICONS = { ok: 'M20 54 42 75 81 28', no: 'M26 26 74 74M74 26 26 74' };
 const MIN_PLAYERS = 2;
 const STORAGE_KEY = 'tabu-v1';
 
@@ -42,6 +60,15 @@ function h(tag, props = {}, ...children) {
   el.append(...children.flat().filter((c) => c !== null));
   return el;
 }
+
+// Nur für die festen Grafiken oben, nie für Eingaben.
+function svg(content, className = '') {
+  const box = document.createElement('template');
+  box.innerHTML = `<svg viewBox="0 0 100 100" class="${className}" aria-hidden="true">${content}</svg>`;
+  return box.content.firstChild;
+}
+const mascot = (i) => svg(MASCOTS[i], 'mascot');
+const icon = (key) => svg(`<path d="${ICONS[key]}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>`);
 
 function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* Spiel läuft auch ohne */ }
@@ -158,6 +185,8 @@ function tick() {
     el.textContent = now;
     el.classList.toggle('low', now <= 10);
   }
+  const track = document.querySelector('.track div');
+  if (track) track.style.width = timeLeft();
   if (now <= 5) beep(880, 0.08);
 }
 
@@ -194,7 +223,23 @@ function confirmTurn() {
   go(state.turn >= totalTurns() ? 'end' : 'ready');
 }
 
+function quitGame() {
+  pause(); // Die Uhr soll während der Rückfrage nicht weiterlaufen.
+  if (!confirm('Spiel beenden und ganz von vorn anfangen? Namen und Punkte werden gelöscht.')) return;
+  state.players = [[], []];
+  state.scores = [0, 0];
+  state.turn = 0;
+  state.log = [];
+  state.current = null;
+  paused = false;
+  go('setup');
+}
+
 /* ---------- Ansichten ---------- */
+
+const quitButton = () => h('button', { className: 'quiet', onclick: quitGame }, 'Spiel beenden');
+const timeLeft = () => `${(state.remaining / (state.seconds * 1000)) * 100}%`;
+
 
 const scoreboard = () => h('div', { className: 'score' }, TEAMS.map((name, i) =>
   h('div', { 'data-team': i }, h('b', {}, String(state.scores[i]).replace('-', '−')), name)));
@@ -217,7 +262,7 @@ function teamPanel(i) {
     document.getElementById(`add-${i}`).focus();
   };
   return h('section', { className: 'panel', 'data-team': i },
-    h('h2', {}, TEAMS[i]),
+    h('div', { className: 'head' }, mascot(i), h('h2', {}, TEAMS[i])),
     state.players[i].length ? h('ul', { className: 'players' }, state.players[i].map((name, n) =>
       h('li', {}, h('span', {}, name), h('button', {
         type: 'button', 'aria-label': `${name} entfernen`,
@@ -253,15 +298,13 @@ const views = {
     return [
       scoreboard(),
       h('div', { className: 'center' },
+        mascot(team()),
         h('p', {}, 'Gerät weitergeben an'),
         h('h1', {}, explainer()),
         h('p', {}, `erklärt für die ${TEAMS[team()]}`),
         h('p', { className: 'muted' }, `Zug ${state.turn + 1} von ${totalTurns()}`)),
       h('button', { className: 'primary', onclick: startTurn }, 'Zug starten'),
-      h('button', {
-        className: 'quiet',
-        onclick: () => { if (confirm('Spiel wirklich abbrechen? Der Punktestand geht verloren.')) go('setup'); },
-      }, 'Spiel abbrechen'),
+      quitButton(),
     ];
   },
 
@@ -271,18 +314,21 @@ const views = {
       h('span', { className: `time${seconds <= 10 ? ' low' : ''}`, role: 'timer' }, String(seconds)),
       h('span', {}, `Dieser Zug: ${signed(turnPoints())}`),
       paused ? null : h('button', { onclick: pause }, 'Pause'));
+    const track = h('div', { className: 'track' }, h('div', { style: `width:${timeLeft()}` }));
     if (paused) {
-      return [top,
+      return [top, track,
         h('div', { className: 'center' }, h('h1', {}, 'Pause'), h('p', {}, `${explainer()} ist dran.`)),
-        h('button', { className: 'primary', onclick: resume }, 'Weiterspielen')];
+        h('button', { className: 'primary', onclick: resume }, 'Weiterspielen'),
+        quitButton()];
     }
     const c = card(state.current);
-    return [top,
+    return [top, track,
       h('article', { className: 'word' }, h('h1', {}, c.begriff), h('ul', {}, c.tabu.map((t) => h('li', {}, t)))),
       h('div', { className: 'actions' },
         ['no', 'ok'].map((key) => h('button', {
           className: key, 'aria-label': RESULTS[key].label, onclick: () => answer(key),
-        }, RESULTS[key].symbol)))];
+        }, icon(key)))),
+      quitButton()];
   },
 
   review() {
@@ -295,6 +341,7 @@ const views = {
           h('div', { className: 'no' }, h('b', {}, String(count('no'))), 'falsch')),
         h('p', { className: 'total' }, `${TEAMS[team()]}: ${signed(turnPoints())}`)),
       h('button', { className: 'primary', onclick: confirmTurn }, 'Weiter'),
+      quitButton(),
     ];
   },
 
@@ -303,10 +350,12 @@ const views = {
     return [
       scoreboard(),
       h('div', { className: 'center' },
+        a === b ? h('div', { className: 'duo' }, mascot(0), mascot(1)) : mascot(a > b ? 0 : 1),
         h('h1', {}, a === b ? 'Unentschieden!' : TEAMS[a > b ? 0 : 1]),
         a === b ? null : h('p', {}, 'gewinnen das Spiel!')),
       h('button', { className: 'primary', onclick: startGame }, 'Revanche'),
       h('button', { onclick: () => go('setup') }, 'Teams ändern'),
+      quitButton(),
     ];
   },
 };
@@ -328,6 +377,8 @@ async function loadWords() {
       if (response.ok) return await response.json();
     } catch { /* weiter mit words.js */ }
   }
+  // words.js darf die Liste TABU_KARTEN oder WORDS nennen.
+  if (typeof TABU_KARTEN !== 'undefined') return TABU_KARTEN;
   return window.WORDS || [];
 }
 
